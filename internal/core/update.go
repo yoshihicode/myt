@@ -466,7 +466,7 @@ func (m *Model) Autocomplete() {
 	isDelimiter := func(r rune) bool {
 		return r == ' ' || r == '\n' || r == '\t' || r == ',' ||
 			r == '(' || r == ')' || r == ';' || r == '`' || r == '"' ||
-			r == ' ' || r == '、' || r == '。' ||
+			r == '　' || r == '、' || r == '。' ||
 			r == '=' || r == '<' || r == '>' || r == '+' || r == '-' || r == '*' || r == '/' || r == '!'
 	}
 
@@ -635,17 +635,14 @@ func (m *Model) ExecuteSQL(queries []string) tea.Cmd {
 }
 
 var (
-	ansiRegex         = regexp.MustCompile(`\x1b\[[0-9;]*[a-zA-Z]`)
-	blockCommentRegex = regexp.MustCompile(`(?s)/\*[^*]*\*+(?:[^/*][^*]*\*+)*/`)
-	lineCommentRegex  = regexp.MustCompile(`(?m)(?:--|#).*$`)
+	ansiRegex = regexp.MustCompile(`\x1b\[[0-9;]*[a-zA-Z]`)
 )
 
 func GenQueries(text string) []string {
-	queries := strings.Split(text, ";")
 	result := []string{}
 
-	for _, q := range queries {
-		cq := cleanQuery(q)
+	for _, q := range scanSQL(text, true) {
+		cq := strings.TrimSpace(q)
 		if cq != "" {
 			result = append(result, cq)
 		}
@@ -769,10 +766,72 @@ func skipLeadingCTEs(query string) int {
 }
 
 func cleanQuery(q string) string {
-	q = blockCommentRegex.ReplaceAllString(q, "")
-	q = lineCommentRegex.ReplaceAllString(q, "")
+	return strings.TrimSpace(strings.Join(scanSQL(q, false), ""))
+}
 
-	return strings.TrimSpace(q)
+// scanSQL strips comments from text and, when split is true, splits it into
+// statements on ';'. Unlike a plain strings.Split or regexp, it tracks
+// quoted regions ('...', "...", `...`) so that ';', '#', '--' and '/*'
+// inside string literals or quoted identifiers are left untouched.
+//
+// Comment rules follow MySQL/MariaDB: '#' and '-- ' (double dash followed by
+// whitespace or end of input) run to end of line; '/* ... */' is replaced by
+// a single space so adjacent tokens don't merge. All delimiters are ASCII, so
+// scanning byte-by-byte is safe for multi-byte UTF-8 text.
+func scanSQL(text string, split bool) []string {
+	var (
+		stmts []string
+		cur   strings.Builder
+		n     = len(text)
+	)
+
+	for i := 0; i < n; {
+		c := text[i]
+		switch {
+		case c == '\'' || c == '"' || c == '`':
+			start := i
+			i++
+			for i < n {
+				if text[i] == '\\' && c != '`' && i+1 < n {
+					i += 2
+					continue
+				}
+				if text[i] == c {
+					i++
+					break
+				}
+				i++
+			}
+			// A doubled quote ('') simply closes and reopens the literal,
+			// which this loop handles naturally on the next iteration.
+			cur.WriteString(text[start:i])
+
+		case c == '#' || (c == '-' && i+1 < n && text[i+1] == '-' &&
+			(i+2 == n || unicode.IsSpace(rune(text[i+2])))):
+			for i < n && text[i] != '\n' {
+				i++
+			}
+
+		case c == '/' && i+1 < n && text[i+1] == '*':
+			end := strings.Index(text[i+2:], "*/")
+			if end < 0 {
+				i = n
+			} else {
+				i += 2 + end + 2
+			}
+			cur.WriteByte(' ')
+
+		case c == ';' && split:
+			stmts = append(stmts, cur.String())
+			cur.Reset()
+			i++
+
+		default:
+			cur.WriteByte(c)
+			i++
+		}
+	}
+	return append(stmts, cur.String())
 }
 
 func HasImplicitCommitDDL(queries []string) bool {
