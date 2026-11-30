@@ -113,6 +113,46 @@ myt -conf myt.yaml
 ```
 see [sample.yml](sample.yml)  
 
+#### Custom Key Bindings
+
+You can override myt's default keybindings from the config file. To do so, wrap your connections in a `connections:` list and add a `keybindings:` section (the bare list format shown above still works as-is if you don't need custom keybindings):
+
+```yml
+keybindings:
+  quit: ["ctrl+q"]       # replaces the default ctrl+c
+  help: ["?", "ctrl+h"]  # multiple keys can trigger the same action
+
+connections:
+  - name: production-db
+    host: 10.0.0.5
+    port: 3306
+    user: root
+    password: prod_secret_password
+```
+
+Only the actions you list are overridden; anything you omit keeps its default. Key names are whatever [bubbletea](https://github.com/charmbracelet/bubbletea) reports for the key press, e.g. `a`, `enter`, `esc`, `tab`, `shift+tab`, `ctrl+e`, `ctrl+shift+r`.
+
+| Action | Default key(s) | Behavior |
+| --- | --- | --- |
+| `quit` | `ctrl+c` | Exit the application |
+| `help` | `ctrl+h` | Toggle the help overlay |
+| `clear_screen` | `ctrl+l` | Clear the result screen (and scrollback, where supported) |
+| `cursor_up` | `up` | Move the panel cursor up |
+| `cursor_down` | `down` | Move the panel cursor down |
+| `confirm` | `enter` | Connect / select / submit / insert into the SQL editor |
+| `back` | `esc` | Go back, cancel, or disconnect, depending on the screen |
+| `focus_next` | `tab` | Focus the next panel |
+| `focus_prev` | `shift+tab` | Focus the previous panel |
+| `format_cycle` | `ctrl+f` | Cycle the output format (GRID → MARKDOWN → CSV → JSON) |
+| `run_query` | `ctrl+e` | Execute the written SQL |
+| `clear_editor` | `ctrl+u` | Clear the SQL editor |
+| `reload` | `ctrl+r` | Reload metadata/schema from the current database |
+| `autocomplete` | `ctrl+space`, `ctrl+@`, `ctrl+n` | Trigger/cycle autocomplete in the SQL editor |
+| `confirm_yes` | `y`, `Y` | Confirm "Yes" on a confirmation prompt |
+| `confirm_no` | `n`, `N` | Confirm "No" on a confirmation prompt (`back`'s key also works here) |
+
+The help overlay (`Ctrl+H` by default) and the on-screen footers always reflect your configured keys, so there's nothing else to keep in sync.
+
 ## 📘 Usage
 ```
 Usage of myt:

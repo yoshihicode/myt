@@ -9,25 +9,26 @@ import (
 
 func (m *Model) View() string {
 	var s render.MyStringBuilder
+	keys := m.KeyMap.DisplayAll()
 
 	if m.State == constant.AppStateConfig {
-		return render.Config(m.Configs, m.ConfigCursor, m.ErrorMsg)
+		return render.Config(m.Configs, m.ConfigCursor, m.ErrorMsg, keys)
 	}
 
 	if m.State == constant.AppStatePassword {
-		return render.PasswordPrompt(m.PromptTarget, m.PasswordInput.View(), m.ErrorMsg, m.Configs[m.ConfigCursor].Name)
+		return render.PasswordPrompt(m.PromptTarget, m.PasswordInput.View(), m.ErrorMsg, m.Configs[m.ConfigCursor].Name, keys)
 	}
 
 	if m.State == constant.AppStateDBSelect {
-		return render.DbSelect(m.Databases, m.DBCursor, m.ErrorMsg)
+		return render.DbSelect(m.Databases, m.DBCursor, m.ErrorMsg, keys)
 	}
 
 	if m.ShowHelp {
-		return render.Help()
+		return render.Help(keys)
 	}
 
 	if m.State == constant.AppStateConfirmPrompt {
-		return render.ConfirmPrompt(m.PromptTitle, m.PromptMsg, m.PromptYesMsg, m.PromptNoMsg)
+		return render.ConfirmPrompt(m.PromptTitle, m.PromptMsg, m.PromptYesMsg, m.PromptNoMsg, keys)
 	}
 
 	currentDB := ""
@@ -42,7 +43,9 @@ func (m *Model) View() string {
 	query := render.QueryPanel(m.FocusPanel == constant.FocusEditor, m.OutputFormat, m.SqlInput.View(), m.Configs[m.ConfigCursor].ReadWrite, m.TxPending, m.Configs[m.ConfigCursor].Name, width)
 
 	s.WriteStrings(query, "\n")
-	s.WriteStrings(lipgloss.NewStyle().Foreground(lipgloss.Color("245")).Render(" [Ctrl+H] Help | [Tab] Switch Panel | [Ctrl+E] Run Query | [ESC] Back"), "\n")
+	footer := " [" + keys[constant.ActionHelp] + "] Help | [" + keys[constant.ActionFocusNext] + "] Switch Panel | [" +
+		keys[constant.ActionRunQuery] + "] Run Query | [" + keys[constant.ActionBack] + "] Back"
+	s.WriteStrings(lipgloss.NewStyle().Foreground(lipgloss.Color("245")).Render(footer), "\n")
 
 	return s.String()
 }

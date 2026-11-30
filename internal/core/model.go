@@ -60,6 +60,8 @@ type Model struct {
 
 	Width  int
 	Height int
+
+	KeyMap *KeyMap
 }
 
 const defaultContentWidth = 80
@@ -73,7 +75,7 @@ func (m *Model) ContentWidth() int {
 	return m.Width
 }
 
-func NewModel(configs []config.Config, conSelect bool) *Model {
+func NewModel(configs []config.Config, conSelect bool, keyBindings config.KeyBindings) *Model {
 	ti := textarea.New()
 	ti.Placeholder = "Write SQL query here..."
 	ti.ShowLineNumbers = false
@@ -100,6 +102,7 @@ func NewModel(configs []config.Config, conSelect bool) *Model {
 		ShowHelp:         false,
 		FocusPanel:       constant.FocusTable,
 		Width:            defaultContentWidth,
+		KeyMap:           NewKeyMap(keyBindings),
 	}
 
 	if !conSelect {

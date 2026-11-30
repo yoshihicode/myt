@@ -15,27 +15,54 @@ var inactiveColor = lipgloss.Color("240")
 var dangerColor = lipgloss.Color("9")
 var safeColor = lipgloss.Color("10")
 
-func Help() string {
-	helpContent := lipgloss.JoinVertical(lipgloss.Left,
-		lipgloss.NewStyle().Foreground(highlightColor).Bold(true).Render("== Global Shortcuts =="),
-		"  [Tab]          Focus Next Panel",
-		"  [Shift + Tab]  Focus Previous Panel",
-		"  [ESC]          Back To Previous Screen",
-		"  [Ctrl+L]       Clear Result",
-		"  [Ctrl+R]       Reload Schema Panel",
-		"  [Ctrl+H]       Help",
-		"  [Ctrl+C]       Exit",
-		"",
-		lipgloss.NewStyle().Foreground(highlightColor).Bold(true).Render("== Schema Panels =="),
-		"  [↑ / ↓]         Move Cursor",
-		"  [Enter]         Select item / Insert to SQL",
-		"",
-		lipgloss.NewStyle().Foreground(highlightColor).Bold(true).Render("== SQL Panel =="),
-		"  [Ctrl+N/Space]  Auto Complete",
-		"  [Ctrl+F]        Change Output Format",
-		"  [Ctrl+E]        Run SQL",
-		"  [Ctrl+U]        Clear SQL",
-	)
+// Help renders the help overlay. keys maps each constant.ActionXxx name to
+// its currently configured display string (see KeyMap.DisplayAll), so
+// rebinding a key in the config file is reflected here too.
+func Help(keys map[string]string) string {
+	type row struct {
+		label string
+		desc  string
+	}
+
+	renderSection := func(title string, rows []row) []string {
+		maxLabel := 0
+		for _, r := range rows {
+			if w := lipgloss.Width(r.label); w > maxLabel {
+				maxLabel = w
+			}
+		}
+		lines := []string{lipgloss.NewStyle().Foreground(highlightColor).Bold(true).Render(title)}
+		for _, r := range rows {
+			pad := strings.Repeat(" ", maxLabel-lipgloss.Width(r.label)+2)
+			lines = append(lines, "  "+r.label+pad+r.desc)
+		}
+		return lines
+	}
+
+	var lines []string
+	lines = append(lines, renderSection("== Global Shortcuts ==", []row{
+		{"[" + keys[constant.ActionFocusNext] + "]", "Focus Next Panel"},
+		{"[" + keys[constant.ActionFocusPrev] + "]", "Focus Previous Panel"},
+		{"[" + keys[constant.ActionBack] + "]", "Back To Previous Screen"},
+		{"[" + keys[constant.ActionClearScreen] + "]", "Clear Result"},
+		{"[" + keys[constant.ActionReload] + "]", "Reload Schema Panel"},
+		{"[" + keys[constant.ActionHelp] + "]", "Help"},
+		{"[" + keys[constant.ActionQuit] + "]", "Exit"},
+	})...)
+	lines = append(lines, "")
+	lines = append(lines, renderSection("== Schema Panels ==", []row{
+		{"[" + keys[constant.ActionCursorUp] + " / " + keys[constant.ActionCursorDown] + "]", "Move Cursor"},
+		{"[" + keys[constant.ActionConfirm] + "]", "Select item / Insert to SQL"},
+	})...)
+	lines = append(lines, "")
+	lines = append(lines, renderSection("== SQL Panel ==", []row{
+		{"[" + keys[constant.ActionAutocomplete] + "]", "Auto Complete"},
+		{"[" + keys[constant.ActionFormatCycle] + "]", "Change Output Format"},
+		{"[" + keys[constant.ActionRunQuery] + "]", "Run SQL"},
+		{"[" + keys[constant.ActionClearEditor] + "]", "Clear SQL"},
+	})...)
+
+	helpContent := lipgloss.JoinVertical(lipgloss.Left, lines...)
 
 	helpBox := lipgloss.NewStyle().
 		Border(lipgloss.RoundedBorder(), true).
@@ -48,7 +75,7 @@ func Help() string {
 	return helpBox
 }
 
-func Config(configs []config.Config, configCursor int, errorMsg string) string {
+func Config(configs []config.Config, configCursor int, errorMsg string, keys map[string]string) string {
 	var s MyStringBuilder
 	s.WriteStrings("\n", lipgloss.NewStyle().Foreground(highlightColor).Bold(true).Render(" Select Connection"), "\n\n")
 
@@ -144,11 +171,11 @@ func Config(configs []config.Config, configCursor int, errorMsg string) string {
 		)
 	}
 
-	s.WriteString("\n   [Enter] Connect | [Ctrl + C] Quit\n")
+	s.WriteStrings("\n   [", keys[constant.ActionConfirm], "] Connect | [", keys[constant.ActionQuit], "] Quit\n")
 	return s.String()
 }
 
-func DbSelect(dbNames []string, dbCursor int, errorMsg string) string {
+func DbSelect(dbNames []string, dbCursor int, errorMsg string, keys map[string]string) string {
 	var s MyStringBuilder
 	s.WriteStrings("\n", lipgloss.NewStyle().Foreground(highlightColor).Bold(true).Render(" Select Database"), "\n\n")
 
@@ -168,11 +195,11 @@ func DbSelect(dbNames []string, dbCursor int, errorMsg string) string {
 		s.WriteStrings(cursor, style.Render(name), "\n")
 	}
 
-	s.WriteString("\n   [Enter] Select | [Esc] Cancel | [Ctrl + C] Quit\n")
+	s.WriteStrings("\n   [", keys[constant.ActionConfirm], "] Select | [", keys[constant.ActionBack], "] Cancel | [", keys[constant.ActionQuit], "] Quit\n")
 	return s.String()
 }
 
-func PasswordPrompt(target string, inputView string, errorMsg string, conName string) string {
+func PasswordPrompt(target string, inputView string, errorMsg string, conName string, keys map[string]string) string {
 
 	var s MyStringBuilder
 
@@ -192,7 +219,7 @@ func PasswordPrompt(target string, inputView string, errorMsg string, conName st
 		"",
 		inputView,
 		"",
-		lipgloss.NewStyle().Foreground(lipgloss.Color("240")).Render(" [Enter] Submit | [Esc] Cancel | [Ctrl+C] Quit"),
+		lipgloss.NewStyle().Foreground(lipgloss.Color("240")).Render(" ["+keys[constant.ActionConfirm]+"] Submit | ["+keys[constant.ActionBack]+"] Cancel | ["+keys[constant.ActionQuit]+"] Quit"),
 	)
 
 	s.WriteString(content)
@@ -378,13 +405,13 @@ func QueryPanel(isFocused bool, format OutputFormat, text string, rw bool, txPen
 	return sb.String()
 }
 
-func ConfirmPrompt(title string, msg string, yesmsg string, nomsg string) string {
+func ConfirmPrompt(title string, msg string, yesmsg string, nomsg string, keys map[string]string) string {
 	content := lipgloss.JoinVertical(lipgloss.Center,
 		lipgloss.NewStyle().Foreground(lipgloss.Color("208")).Bold(true).Render("⚠️ "+title),
 		"",
 		msg,
 		"",
-		lipgloss.NewStyle().Foreground(lipgloss.Color("240")).Render("[y] "+yesmsg+"  /  [n] "+nomsg),
+		lipgloss.NewStyle().Foreground(lipgloss.Color("240")).Render("["+keys[constant.ActionConfirmYes]+"] "+yesmsg+"  /  ["+keys[constant.ActionConfirmNo]+"] "+nomsg),
 	)
 
 	return lipgloss.NewStyle().

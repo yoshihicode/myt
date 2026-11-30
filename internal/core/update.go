@@ -32,22 +32,22 @@ func (m *Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		return m, tea.Sequence(cmds...)
 	case tea.KeyMsg:
 
-		if msg.String() == "ctrl+c" {
+		if m.KeyMap.Is(msg, ActionQuit) {
 			m.Close()
 			return m, tea.Quit
 		}
 
 		if m.State == constant.AppStateConfig {
-			switch msg.String() {
-			case "up":
+			switch m.KeyMap.Action(msg) {
+			case ActionCursorUp:
 				if m.ConfigCursor > 0 {
 					m.ConfigCursor--
 				}
-			case "down":
+			case ActionCursorDown:
 				if m.ConfigCursor < len(m.Configs)-1 {
 					m.ConfigCursor++
 				}
-			case "enter":
+			case ActionConfirm:
 				if m.Configs[m.ConfigCursor].SSHUser != "" && m.Configs[m.ConfigCursor].SSHKey == "" && m.Configs[m.ConfigCursor].SSHPass == "" {
 					m.SetPasswordSubmit("SSH")
 					return m, textinput.Blink
@@ -84,8 +84,8 @@ func (m *Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		if m.State == constant.AppStatePassword {
 			m.PasswordInput, cmd = m.PasswordInput.Update(msg)
 
-			switch msg.String() {
-			case "enter":
+			switch m.KeyMap.Action(msg) {
+			case ActionConfirm:
 				m.ErrorMsg = ""
 				v := m.PasswordInput.Value()
 
@@ -137,7 +137,7 @@ func (m *Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 					return m, nil
 				}
 
-			case "esc":
+			case ActionBack:
 				if m.ConnectionSelect {
 					m.State = constant.AppStateConfig
 					m.ErrorMsg = ""
@@ -151,16 +151,16 @@ func (m *Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		}
 
 		if m.State == constant.AppStateDBSelect {
-			switch msg.String() {
-			case "up":
+			switch m.KeyMap.Action(msg) {
+			case ActionCursorUp:
 				if m.DBCursor > 0 {
 					m.DBCursor--
 				}
-			case "down":
+			case ActionCursorDown:
 				if m.DBCursor < len(m.Databases)-1 {
 					m.DBCursor++
 				}
-			case "esc":
+			case ActionBack:
 				if m.ConnectionSelect {
 					m.State = constant.AppStateConfig
 					m.DBCursor = 0
@@ -173,7 +173,7 @@ func (m *Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 					m.Close()
 					return m, tea.Quit
 				}
-			case "enter":
+			case ActionConfirm:
 				m.Connect(m.Configs[m.ConfigCursor])
 				m.State = constant.AppStateMain
 				if len(m.Tables) > 0 {
@@ -189,35 +189,35 @@ func (m *Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		}
 
 		if m.ShowHelp {
-			if msg.String() == "ctrl+h" || msg.String() == "esc" || msg.String() == "enter" {
+			if m.KeyMap.Is(msg, ActionHelp) || m.KeyMap.Is(msg, ActionBack) || m.KeyMap.Is(msg, ActionConfirm) {
 				m.ShowHelp = false
 			}
 			return m, nil
 		}
 
 		if m.State == constant.AppStateConfirmPrompt {
-			switch msg.String() {
-			case "y", "Y":
+			switch {
+			case m.KeyMap.Is(msg, ActionConfirmYes):
 				return m, m.PromptYesAction()
-			case "n", "N", "esc":
+			case m.KeyMap.Is(msg, ActionConfirmNo), m.KeyMap.Is(msg, ActionBack):
 				return m, m.PromptNoAction()
 			}
 			return m, nil
 		}
 
-		if msg.String() == "ctrl+l" {
+		if m.KeyMap.Is(msg, ActionClearScreen) {
 			var cmds []tea.Cmd
 			cmds = append(cmds, tea.Println("\033[3J"))
 			cmds = append(cmds, tea.ClearScreen)
 			return m, tea.Sequence(cmds...)
 		}
 
-		if msg.String() == "ctrl+h" {
+		if m.KeyMap.Is(msg, ActionHelp) {
 			m.ShowHelp = true
 			return m, nil
 		}
 
-		if msg.String() == "tab" {
+		if m.KeyMap.Is(msg, ActionFocusNext) {
 			m.FocusPanel = (m.FocusPanel + 1) % 3
 			if m.FocusPanel == constant.FocusEditor {
 				m.SqlInput.Focus()
@@ -227,7 +227,7 @@ func (m *Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			return m, nil
 		}
 
-		if msg.String() == "shift+tab" {
+		if m.KeyMap.Is(msg, ActionFocusPrev) {
 			m.FocusPanel = (m.FocusPanel - 1 + 3) % 3
 			if m.FocusPanel == constant.FocusEditor {
 				m.SqlInput.Focus()
@@ -237,11 +237,11 @@ func (m *Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			return m, nil
 		}
 
-		if msg.String() == "ctrl+f" {
+		if m.KeyMap.Is(msg, ActionFormatCycle) {
 			m.OutputFormat = (m.OutputFormat + 1) % render.OutputFormat(len(render.FormatNames))
 			return m, nil
 		}
-		if msg.String() == "ctrl+e" {
+		if m.KeyMap.Is(msg, ActionRunQuery) {
 			queries := GenQueries(m.SqlInput.Value())
 			if m.Configs[m.ConfigCursor].ReadWrite && m.TxPending && HasImplicitCommitDDL(queries) {
 				m.State = constant.AppStateConfirmPrompt
@@ -272,15 +272,15 @@ func (m *Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			}
 			return m, m.ExecuteSQL(queries)
 		}
-		if msg.String() == "ctrl+u" {
+		if m.KeyMap.Is(msg, ActionClearEditor) {
 			m.SqlInput.SetValue("")
 			return m, nil
 		}
-		if msg.String() == "ctrl+r" {
+		if m.KeyMap.Is(msg, ActionReload) {
 			m.Connect(m.Configs[m.ConfigCursor])
 			return m, nil
 		}
-		if msg.String() == "esc" {
+		if m.KeyMap.Is(msg, ActionBack) {
 			if m.TxPending && m.Configs[m.ConfigCursor].ReadWrite {
 				m.State = constant.AppStateConfirmPrompt
 				m.PromptMsg = "There are uncommitted changes. Are you sure you want to exit? (y/n)"
@@ -323,7 +323,7 @@ func (m *Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		}
 
 		if m.FocusPanel == constant.FocusEditor {
-			if msg.String() == "ctrl+space" || msg.String() == "ctrl+@" || msg.String() == "ctrl+n" {
+			if m.KeyMap.Is(msg, ActionAutocomplete) {
 				m.Autocomplete()
 				return m, nil
 			}
@@ -331,22 +331,22 @@ func (m *Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			m.SqlInput, cmd = m.SqlInput.Update(msg)
 			return m, cmd
 		} else {
-			switch msg.String() {
-			case "up":
+			switch m.KeyMap.Action(msg) {
+			case ActionCursorUp:
 				if m.FocusPanel == constant.FocusTable && m.TableCursor > 0 {
 					m.TableCursor--
 					m.UpdateColumns()
 				} else if m.FocusPanel == constant.FocusColumn && m.ColumnCursor > 0 {
 					m.ColumnCursor--
 				}
-			case "down":
+			case ActionCursorDown:
 				if m.FocusPanel == constant.FocusTable && m.TableCursor < len(m.Tables)-1 {
 					m.TableCursor++
 					m.UpdateColumns()
 				} else if m.FocusPanel == constant.FocusColumn && m.ColumnCursor < len(m.Columns)-1 {
 					m.ColumnCursor++
 				}
-			case "enter":
+			case ActionConfirm:
 				if m.FocusPanel == constant.FocusTable && m.TableCursor < len(m.Tables) {
 					m.InsertStringToSQL(m.Tables[m.TableCursor] + " ")
 					m.FocusPanel = constant.FocusEditor

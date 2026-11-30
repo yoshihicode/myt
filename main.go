@@ -33,13 +33,21 @@ func main() {
 	flag.Parse()
 
 	var configs []config.Config
+	var keyBindings config.KeyBindings
 
 	if *confPath != "" {
 		data, err := os.ReadFile(*confPath)
 		if err != nil {
 			log.Fatalf("Failed to load the configuration file: %v", err)
 		}
-		if err := yaml.Unmarshal(data, &configs); err != nil {
+
+		var file config.File
+		if err := yaml.Unmarshal(data, &file); err == nil && len(file.Connections) > 0 {
+			// New format: a `connections:` list plus optional `keybindings:`.
+			configs = file.Connections
+			keyBindings = file.Keybindings
+		} else if err := yaml.Unmarshal(data, &configs); err != nil {
+			// Legacy format: the file is just a bare list of connections.
 			log.Fatalf("Failed to parse YAML: %v", err)
 		}
 
@@ -79,7 +87,7 @@ func main() {
 		})
 	}
 
-	m := core.NewModel(configs, *confPath != "")
+	m := core.NewModel(configs, *confPath != "", keyBindings)
 	defer func() {
 		m.Close()
 	}()
